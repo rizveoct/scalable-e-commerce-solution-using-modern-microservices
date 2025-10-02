@@ -1,0 +1,117 @@
+version: '3.9'
+services:
+  catalog-api:
+    build:
+      context: ./src/Services/Catalog/Catalog.Api
+      dockerfile: Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+    ports:
+      - "5001:8080"
+    depends_on:
+      - mongo
+      - rabbitmq
+      - redis
+  order-api:
+    build:
+      context: ./src/Services/Order/Order.Api
+      dockerfile: Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+    ports:
+      - "5002:8080"
+    depends_on:
+      - sqlserver
+      - rabbitmq
+      - redis
+  payment-api:
+    build:
+      context: ./src/Services/Payment/Payment.Api
+      dockerfile: Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+    ports:
+      - "5003:8080"
+    depends_on:
+      - rabbitmq
+      - redis
+  customer-api:
+    build:
+      context: ./src/Services/Customer/Customer.Api
+      dockerfile: Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+    ports:
+      - "5004:8080"
+    depends_on:
+      - sqlserver
+      - rabbitmq
+      - redis
+  basket-api:
+    build:
+      context: ./src/Services/Basket/Basket.Api
+      dockerfile: Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+    ports:
+      - "5005:8080"
+    depends_on:
+      - redis
+      - rabbitmq
+  inventory-api:
+    build:
+      context: ./src/Services/Inventory/Inventory.Api
+      dockerfile: Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+    ports:
+      - "5006:8080"
+    depends_on:
+      - sqlserver
+      - rabbitmq
+  notification-api:
+    build:
+      context: ./src/Services/Notification/Notification.Api
+      dockerfile: Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+    ports:
+      - "5007:8080"
+    depends_on:
+      - rabbitmq
+  api-gateway:
+    build:
+      context: ./src/ApiGateway/Enterprise.ApiGateway
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      - catalog-api
+      - order-api
+      - payment-api
+      - basket-api
+      - customer-api
+      - inventory-api
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+  mongo:
+    image: mongo:6
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: catalog
+      MONGO_INITDB_ROOT_PASSWORD: catalog
+    ports:
+      - "27017:27017"
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      SA_PASSWORD: "Your_password123"
+      ACCEPT_EULA: "Y"
+    ports:
+      - "1433:1433"

@@ -1,0 +1,92 @@
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+
+variables:
+  buildConfiguration: Release
+  imageRepository: ghcr.io/example
+
+stages:
+  - stage: Build
+    displayName: Build and Test
+    jobs:
+      - job: Build
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: UseDotNet@2
+            displayName: 'Install .NET 8 SDK'
+            inputs:
+              packageType: 'sdk'
+              version: '8.0.x'
+          - script: |
+              dotnet restore
+              dotnet build --configuration $(buildConfiguration)
+              dotnet test --configuration $(buildConfiguration) --collect:"XPlat Code Coverage" --no-build
+            displayName: 'Restore, Build, Test'
+          - task: PublishCodeCoverageResults@1
+            inputs:
+              codeCoverageTool: 'Cobertura'
+              summaryFileLocations: '$(System.DefaultWorkingDirectory)/**/*.cobertura.xml'
+  - stage: Containerize
+    displayName: Publish Containers
+    dependsOn: Build
+    jobs:
+      - job: BuildImages
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: Docker@2
+            displayName: 'Login to GHCR'
+            inputs:
+              command: login
+              containerRegistry: '$(dockerRegistryServiceConnection)'
+          - ${{ each image in [
+                { name: 'catalog-api', dockerfile: 'src/Services/Catalog/Catalog.Api/Dockerfile' },
+                { name: 'order-api', dockerfile: 'src/Services/Order/Order.Api/Dockerfile' },
+                { name: 'payment-api', dockerfile: 'src/Services/Payment/Payment.Api/Dockerfile' },
+                { name: 'customer-api', dockerfile: 'src/Services/Customer/Customer.Api/Dockerfile' },
+                { name: 'basket-api', dockerfile: 'src/Services/Basket/Basket.Api/Dockerfile' },
+                { name: 'inventory-api', dockerfile: 'src/Services/Inventory/Inventory.Api/Dockerfile' },
+                { name: 'notification-api', dockerfile: 'src/Services/Notification/Notification.Api/Dockerfile' },
+                { name: 'api-gateway', dockerfile: 'src/ApiGateway/Enterprise.ApiGateway/Dockerfile' }
+              ] }}:
+              - task: Docker@2
+                displayName: 'Build and Push ${{ image.name }}'
+                inputs:
+                  command: buildAndPush
+                  repository: '$(imageRepository)/${{ image.name }}'
+                  Dockerfile: '${{ image.dockerfile }}'
+                  containerRegistry: '$(dockerRegistryServiceConnection)'
+                  tags: |
+                    $(Build.BuildNumber)
+  - stage: Deploy
+    displayName: Deploy to Kubernetes
+    dependsOn: Containerize
+    jobs:
+      - deployment: Deploy_Dev
+        environment: 'Dev'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: Kubernetes@1
+                  displayName: 'Deploy manifests'
+                  inputs:
+                    connectionType: 'Kubernetes Service Connection'
+                    kubernetesServiceEndpoint: '$(kubernetesServiceConnection)'
+                    namespace: 'ecommerce'
+                    command: apply
+                    useConfigurationFile: true
+                    configuration: 'deploy/kubernetes/**/deployment.yaml'
+                - task: Kubernetes@1
+                  displayName: 'Apply HPAs'
+                  inputs:
+                    connectionType: 'Kubernetes Service Connection'
+                    kubernetesServiceEndpoint: '$(kubernetesServiceConnection)'
+                    namespace: 'ecommerce'
+                    command: apply
+                    useConfigurationFile: true
+                    configuration: 'deploy/kubernetes/**/hpa.yaml'
